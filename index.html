@@ -570,6 +570,7 @@
   <section class="view active" id="view-map">
     <div class="advisor-card" id="advisorCard"></div>
     <div class="forecast-strip" id="forecastStrip"></div>
+    <div class="forecast-strip" id="indicatorsStrip"></div>
     <div class="goal-card" id="goalBanner"></div>
     <div class="map-grid">
       <div class="panel">
@@ -991,14 +992,20 @@
   // Solar ~R$ 4,5M com entorno; bacia de detenção R$ 11,3M; parque R$ 1,6–3,3M;
   // Restaurante Popular do Tatuquara R$ 5,6M. Prazos reais são ~3x os do jogo.
   const WORKS_CATALOG = [
-    { id: 'tapa_buraco', name: 'Pacote de Recape e Tapa-Buraco', icon: '🛣️', cost: 3, approval: 4, area: 'smop', desc: 'Recupera o asfalto das vias principais da regional (fresa e recape).', months: 1 },
-    { id: 'led', name: 'Iluminação: Expansão e Telegestão', icon: '💡', cost: 4, approval: 4, area: 'smop', desc: 'Novos pontos de luz e controle inteligente nas ruas escuras da regional.', months: 2 },
-    { id: 'ubs', name: 'Nova Unidade de Saúde (UBS)', icon: '🏥', cost: 8, approval: 9, area: 'sms', desc: 'Amplia atenção básica e reduz fila de consultas.', healthDelta: 0.8, months: 4 },
-    { id: 'cmei', name: 'Novo CMEI (Creche)', icon: '🏫', cost: 6, approval: 8, area: 'sme', desc: 'Cria cerca de 200 vagas na educação infantil municipal.', eduDelta: 0.7, months: 3 },
-    { id: 'inter2', name: 'Estação Prisma Solar + Entorno', icon: '🚌', cost: 5, approval: 7, area: 'urbs', desc: 'Nova estação do Inter 2 com requalificação viária do entorno.', months: 4 },
-    { id: 'parque', name: 'Revitalização de Parque', icon: '🌲', cost: 4, approval: 5, area: 'urbs', desc: 'Pista de caminhada, ciclovia, parquinho e preservação ambiental.', months: 2 },
-    { id: 'drenagem', name: 'Bacia de Detenção (Macrodrenagem)', icon: '🌊', cost: 10, approval: 7, area: 'smop', desc: 'Segura a água da chuva e previne alagamentos no bairro.', months: 4 },
-    { id: 'restaurante', name: 'Restaurante Popular', icon: '🍲', cost: 6, approval: 6, area: 'sms', desc: 'Refeições acessíveis para trabalhadores e famílias.', months: 3 }
+    { id: 'tapa_buraco', ind: { mob: 2 }, name: 'Pacote de Recape e Tapa-Buraco', icon: '🛣️', cost: 3, approval: 4, area: 'smop', desc: 'Recupera o asfalto das vias principais da regional (fresa e recape).', months: 1 },
+    { id: 'led', ind: { seg: 3, mob: 1 }, name: 'Iluminação: Expansão e Telegestão', icon: '💡', cost: 4, approval: 4, area: 'smop', desc: 'Novos pontos de luz e controle inteligente nas ruas escuras da regional.', months: 2 },
+    { id: 'ubs', ind: { sau: 3 }, name: 'Nova Unidade de Saúde (UBS)', icon: '🏥', cost: 8, approval: 9, area: 'sms', desc: 'Amplia atenção básica e reduz fila de consultas.', healthDelta: 0.8, months: 4 },
+    { id: 'cmei', ind: { edu: 3 }, name: 'Novo CMEI (Creche)', icon: '🏫', cost: 6, approval: 8, area: 'sme', desc: 'Cria cerca de 200 vagas na educação infantil municipal.', eduDelta: 0.7, months: 3 },
+    { id: 'inter2', ind: { mob: 3 }, name: 'Estação Prisma Solar + Entorno', icon: '🚌', cost: 5, approval: 7, area: 'urbs', desc: 'Nova estação do Inter 2 com requalificação viária do entorno.', months: 4 },
+    { id: 'parque', ind: { seg: 1, sau: 1 }, name: 'Revitalização de Parque', icon: '🌲', cost: 4, approval: 5, area: 'urbs', desc: 'Pista de caminhada, ciclovia, parquinho e preservação ambiental.', months: 2 },
+    { id: 'drenagem', ind: { seg: 1, mob: 1 }, name: 'Bacia de Detenção (Macrodrenagem)', icon: '🌊', cost: 10, approval: 7, area: 'smop', desc: 'Segura a água da chuva e previne alagamentos no bairro.', months: 4 },
+    { id: 'restaurante', ind: { sau: 1 }, name: 'Restaurante Popular', icon: '🍲', cost: 6, approval: 6, area: 'sms', desc: 'Refeições acessíveis para trabalhadores e famílias.', months: 3 },
+    { id: 'upa', ind: { sau: 5 }, name: 'Nova UPA 24h', icon: '🚑', cost: 10, approval: 8, area: 'sms', desc: 'Pronto atendimento 24 horas: desafoga hospitais e reduz espera.', healthDelta: 0.8, months: 5 },
+    { id: 'escola', ind: { edu: 4 }, name: 'Nova Escola Municipal', icon: '🏫', cost: 7, approval: 7, area: 'sme', desc: 'Ensino fundamental em tempo integral para o bairro.', eduDelta: 0.7, months: 4 },
+    { id: 'ponte', ind: { mob: 5 }, name: 'Ponte / Viaduto', icon: '🌉', cost: 12, approval: 7, area: 'smop', desc: 'Liga dois lados da cidade e destrava um gargalo histórico do trânsito.', months: 5 },
+    { id: 'rotatoria', ind: { mob: 3 }, name: 'Rotatória e Semáforos Inteligentes', icon: '🚦', cost: 4, approval: 4, area: 'urbs', desc: 'Reorganiza cruzamentos críticos e sincroniza semáforos pelo fluxo.', months: 2 },
+    { id: 'ciclovia', ind: { mob: 2, sau: 1 }, name: 'Ciclovia Estrutural', icon: '🚲', cost: 3, approval: 4, area: 'urbs', desc: 'Eixo cicloviário segregado ligando bairros ao centro e às estações.', months: 2 },
+    { id: 'cameras', ind: { seg: 4 }, name: 'Videomonitoramento e Guarda', icon: '📹', cost: 5, approval: 5, area: 'smop', desc: 'Câmeras com central de monitoramento e reforço da Guarda Municipal.', months: 3 }
   ];
 
   const CABINET_TEMPLATES = [
@@ -1028,14 +1035,14 @@
     { id: 'iptu', title: 'Atualização da Planta do IPTU', desc: 'Reavalia os imóveis da cidade: entra +R$ 6M/mês no caixa para sempre, mas quem paga IPTU reclama (−5% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 6; s.approval = clamp(s.approval - 5, 5, 98); return 'IPTU atualizado: +R$ 6M/mês no caixa.'; } },
     { id: 'credito', title: 'Operação de Crédito (Novo Inter 2)', desc: 'Pega R$ 40M emprestados agora para obras. Resolve o caixa hoje, mas os juros comem parte da receita de todos os meses seguintes.', costVote: 0, effect: s => { s.cash += 40; s.debt += 40; return 'Empréstimo aprovado: +R$ 40M para obras.'; } },
     { id: 'ipmc', title: 'Ajuste de Aportes ao IPMC', desc: 'Ajusta a previdência dos servidores (IPMC): sobra +R$ 4M/mês e cai o risco fiscal, mas o funcionalismo protesta (−4% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 4; s.personnelPct = Math.max(38, +(s.personnelPct - 2.1).toFixed(1)); s.approval = clamp(s.approval - 4, 5, 98); return 'Ajuste aprovado: alívio fiscal de R$ 4M/mês.'; } },
-    { id: 'urbs_lic', title: 'Nova Concessão do Transporte', desc: 'Novo contrato com as empresas de ônibus: a prefeitura subsidia menos a passagem (+R$ 3,5M/mês) e o serviço melhora (+3% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 3.5; s.approval = clamp(s.approval + 3, 5, 98); return 'Nova concessão aprovada com ganho de imagem.'; } },
-    { id: 'tarifa_zero', title: 'Tarifa Zero nos Fins de Semana', desc: 'Ônibus de graça sábado e domingo: a cidade adora (+6% de aprovação), mas o subsídio custa −R$ 2,5M/mês para sempre.', costVote: 0, effect: s => { s.revenueBonus -= 2.5; s.approval = clamp(s.approval + 6, 5, 98); return 'Tarifa zero no fim de semana: popular, mas pesa no caixa todo mês.'; } },
-    { id: 'cosip', title: 'Contribuição de Iluminação (COSIP)', desc: 'Taxa na conta de luz para bancar a iluminação pública: +R$ 2M/mês, com reclamação moderada (−3% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 2; s.approval = clamp(s.approval - 3, 5, 98); return 'COSIP aprovada: +R$ 2M/mês para iluminação.'; } },
+    { id: 'urbs_lic', title: 'Nova Concessão do Transporte', desc: 'Novo contrato com as empresas de ônibus: a prefeitura subsidia menos a passagem (+R$ 3,5M/mês) e o serviço melhora (+3% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 3.5; s.approval = clamp(s.approval + 3, 5, 98); s.indicators.mob = clamp(s.indicators.mob + 3, 5, 98); return 'Nova concessão aprovada: mobilidade +3.'; } },
+    { id: 'tarifa_zero', title: 'Tarifa Zero nos Fins de Semana', desc: 'Ônibus de graça sábado e domingo: a cidade adora (+6% de aprovação), mas o subsídio custa −R$ 2,5M/mês para sempre.', costVote: 0, effect: s => { s.revenueBonus -= 2.5; s.approval = clamp(s.approval + 6, 5, 98); s.indicators.mob = clamp(s.indicators.mob + 3, 5, 98); return 'Tarifa zero no fim de semana: mobilidade +3, mas pesa no caixa.'; } },
+    { id: 'cosip', title: 'Contribuição de Iluminação (COSIP)', desc: 'Taxa na conta de luz para bancar a iluminação pública: +R$ 2M/mês, com reclamação moderada (−3% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 2; s.approval = clamp(s.approval - 3, 5, 98); s.indicators.seg = clamp(s.indicators.seg + 2, 5, 98); return 'COSIP aprovada: +R$ 2M/mês e segurança +2.'; } },
     { id: 'plano_diretor', title: 'Revisão do Plano Diretor', desc: 'Adensa os eixos de transporte e libera outorga onerosa: +R$ 3M/mês de arrecadação, com protesto de bairros tradicionais (−2% de aprovação).', costVote: 0, effect: s => { s.revenueBonus += 3; s.approval = clamp(s.approval - 2, 5, 98); return 'Plano diretor revisado: a cidade cresce para cima dos eixos.'; } },
-    { id: 'caps', title: 'Rede de Saúde Mental (CAPS)', desc: 'Novos CAPS e equipes de rua: ajuda o mínimo de saúde (+0,6%) e a imagem (+3%), custando −R$ 1M/mês.', costVote: 0, effect: s => { s.revenueBonus -= 1; s.healthPct = Math.min(28, +(s.healthPct + 0.6).toFixed(1)); s.approval = clamp(s.approval + 3, 5, 98); return 'Rede de saúde mental aprovada.'; } },
-    { id: 'integral', title: 'Escola em Tempo Integral', desc: 'Amplia o contraturno nas escolas municipais: ajuda o mínimo de educação (+0,6%) e as famílias (+3%), custando −R$ 1,2M/mês.', costVote: 0, effect: s => { s.revenueBonus -= 1.2; s.eduPct = Math.min(34, +(s.eduPct + 0.6).toFixed(1)); s.approval = clamp(s.approval + 3, 5, 98); return 'Tempo integral aprovado: mais escola, menos rua.'; } },
+    { id: 'caps', title: 'Rede de Saúde Mental (CAPS)', desc: 'Novos CAPS e equipes de rua: ajuda o mínimo de saúde (+0,6%) e a imagem (+3%), custando −R$ 1M/mês.', costVote: 0, effect: s => { s.revenueBonus -= 1; s.healthPct = Math.min(28, +(s.healthPct + 0.6).toFixed(1)); s.approval = clamp(s.approval + 3, 5, 98); s.indicators.sau = clamp(s.indicators.sau + 4, 5, 98); return 'Rede de saúde mental aprovada: saúde +4.'; } },
+    { id: 'integral', title: 'Escola em Tempo Integral', desc: 'Amplia o contraturno nas escolas municipais: ajuda o mínimo de educação (+0,6%) e as famílias (+3%), custando −R$ 1,2M/mês.', costVote: 0, effect: s => { s.revenueBonus -= 1.2; s.eduPct = Math.min(34, +(s.eduPct + 0.6).toFixed(1)); s.approval = clamp(s.approval + 3, 5, 98); s.indicators.edu = clamp(s.indicators.edu + 4, 5, 98); return 'Tempo integral aprovado: educação +4.'; } },
     { id: 'regularizacao', title: 'Regularização Fundiária (REURB)', desc: 'Titula ocupações consolidadas no sul da cidade: custa R$ 15M uma vez, mas rende +5% de aprovação e segurança jurídica.', costVote: 0, effect: s => { s.cash -= 15; s.approval = clamp(s.approval + 5, 5, 98); ['tatuquara', 'bairro_novo', 'cic'].forEach(id => { if (s.regionals[id]) s.regionals[id].approval = clamp(s.regionals[id].approval + 6, 5, 98); }); return 'REURB aprovada: escritura na mão de milhares de famílias.'; } },
-    { id: 'zeladoria', title: 'Programa de Zeladoria nos Bairros', desc: 'Equipes permanentes de tapa-buraco, poda e limpeza por regional: −R$ 1,5M/mês e +4% de aprovação.', costVote: 0, effect: s => { s.revenueBonus -= 1.5; s.approval = clamp(s.approval + 4, 5, 98); return 'Zeladoria aprovada: a cidade fica visivelmente mais cuidada.'; } },
+    { id: 'zeladoria', title: 'Programa de Zeladoria nos Bairros', desc: 'Equipes permanentes de tapa-buraco, poda e limpeza por regional: −R$ 1,5M/mês e +4% de aprovação.', costVote: 0, effect: s => { s.revenueBonus -= 1.5; s.approval = clamp(s.approval + 4, 5, 98); s.indicators.seg = clamp(s.indicators.seg + 2, 5, 98); s.indicators.mob = clamp(s.indicators.mob + 1, 5, 98); return 'Zeladoria aprovada: segurança +2, mobilidade +1.'; } },
     { id: 'credito2', title: 'Financiamento Internacional (BID/KfW)', desc: 'Capta R$ 60M de banco de desenvolvimento para mobilidade e clima. Caixa cheio hoje, dívida e juros por anos.', costVote: 0, effect: s => { s.cash += 60; s.debt += 60; return 'Financiamento internacional aprovado: +R$ 60M para investimento.'; } }
   ];
 
@@ -1125,6 +1132,7 @@
     st.demands = st.demands || [];
     st.worksBuilt = st.worksBuilt || [];
     st.passedBills = [...new Set(st.passedBills || [])];
+    st.indicators = { sau: 58, edu: 62, mob: 54, seg: 52, ...(st.indicators || {}) };
     st.log = st.log || [];
     return st;
   }
@@ -1266,6 +1274,7 @@
       cabinet: CABINET_TEMPLATES.map(makeSecretary),
       seats,
       passedBills: [],
+      indicators: { sau: 58, edu: 62, mob: 54, seg: 52 },
       log: [],
       promisesKept: 0,
       promisesBroken: 0,
@@ -1282,6 +1291,33 @@
     saveState();
     renderAll();
     resizeCanvas();
+  }
+
+  const INDICATORS = [
+    { key: 'sau', label: 'Saúde', icon: '🏥' },
+    { key: 'edu', label: 'Educação', icon: '🎓' },
+    { key: 'mob', label: 'Mobilidade', icon: '🚌' },
+    { key: 'seg', label: 'Segurança', icon: '🛡️' }
+  ];
+  function adjustIndicator(key, delta) {
+    if (!state.indicators) state.indicators = { sau: 58, edu: 62, mob: 54, seg: 52 };
+    state.indicators[key] = clamp(Math.round(state.indicators[key] + delta), 5, 98);
+  }
+  function indicatorLabel(v) {
+    return v < 40 ? 'Crítico' : v < 55 ? 'Regular' : v < 70 ? 'Bom' : v < 85 ? 'Muito bom' : 'Excelente';
+  }
+  function renderIndicators() {
+    const el = $('indicatorsStrip');
+    if (!el || !state) return;
+    el.innerHTML = INDICATORS.map(i => {
+      const v = state.indicators[i.key];
+      const color = v < 40 ? 'var(--red)' : v < 55 ? 'var(--amber)' : 'var(--emerald)';
+      return `<div class="forecast-item" title="Indicador de ${i.label.toLowerCase()} da cidade (0–100). Obras, leis e demandas da área movem o indicador; abaixo de 40 ele derruba a aprovação, acima de 75 ajuda.">
+        <div class="f-label">${i.icon} ${i.label}</div>
+        <div class="f-val" style="color:${color}">${v} <span class="tiny muted">· ${indicatorLabel(v)}</span></div>
+        <div class="meter" style="margin-top:5px"><span style="width:${v}%;background:${color}"></span></div>
+      </div>`;
+    }).join('');
   }
 
   function getBaseVotes() {
@@ -1561,6 +1597,12 @@
     return [+(d.cost * 0.68).toFixed(1), +(d.cost * 1.43).toFixed(1)];
   }
 
+  const AREA_INDICATOR = { sms: 'sau', sme: 'edu', urbs: 'mob', smop: 'mob', smf: null };
+  function demandIndicator(d, success) {
+    const key = AREA_INDICATOR[d.area];
+    if (key) adjustIndicator(key, success ? 1 : -2);
+  }
+
   function vereadorOutcome(d, success) {
     if (!d.vereador) return '';
     const seat = state.seats.find(x => x.id === d.vereador.seatId);
@@ -1599,6 +1641,7 @@
       rs.approval = clamp(rs.approval + d.impact, 5, 98);
       state.approval = clamp(state.approval + Math.round(d.impact * 0.4), 5, 98);
       state.demands.splice(idx, 1);
+      demandIndicator(d, true);
       const vMsg = vereadorOutcome(d, true);
       state.log.unshift(`Central 156: "${d.title}" resolvido em ${d.regName} (força-tarefa, ${fmtM(dc)}).${vMsg}`);
       playSound('build');
@@ -1617,14 +1660,16 @@
       const success = Math.random() * 100 < sec.efficiency;
       if (success) {
         rs.approval = clamp(rs.approval + Math.max(2, d.impact - 1), 5, 98);
-        const vMsg = vereadorOutcome(d, true);
+        demandIndicator(d, true);
+      const vMsg = vereadorOutcome(d, true);
         state.log.unshift(`${sec.name} resolveu "${d.title}" por ${fmtM(actualCost)} (${vsBase <= 0 ? Math.abs(vsBase) + '% abaixo' : vsBase + '% acima'} do custo base).${vMsg}`);
         toast(`${sec.dept} resolveu bem por ${fmtM(actualCost)} (${vsBase <= 0 ? Math.abs(vsBase) + '% abaixo' : vsBase + '% acima'} do custo base; força-tarefa custaria ${fmtM(directCost(d))}).${vMsg}`);
         playSound('build');
       } else {
         rs.approval = clamp(rs.approval - 3, 5, 98);
         state.tceRisk = clamp(state.tceRisk + 5, 0, 100);
-        const vMsg = vereadorOutcome(d, false);
+        demandIndicator(d, false);
+      const vMsg = vereadorOutcome(d, false);
         state.log.unshift(`Falha de ${sec.name} em "${d.title}" — custo final ${fmtM(actualCost)}.${vMsg}`);
         toast(`${sec.name} falhou na execução! Desgaste em ${d.regName}.${vMsg}`, 'warn');
         playSound('warn');
@@ -1636,6 +1681,7 @@
       rs.leaderLoyalty = clamp(rs.leaderLoyalty - 10, 0, 100);
       state.approval = clamp(state.approval - 2, 5, 98);
       state.demands.splice(idx, 1);
+      demandIndicator(d, false);
       const vMsg = vereadorOutcome(d, false);
       state.log.unshift(`Protesto em ${d.regName} após prefeitura engavetar "${d.title}".${vMsg}`);
       toast(`Demanda engavetada: protesto em ${d.regName}!${vMsg}`, 'err');
@@ -1732,6 +1778,7 @@
             ${w.months === 1
               ? `⏱️ <strong>Entrega neste mês</strong>, pagamento único de ${fmtM(cost)}.<br>`
               : `⏱️ <strong>Prazo de ${w.months} meses</strong> (inaugura no fim do mês ${state.month + w.months - 1}): ${w.months} parcelas de ${fmtM(installment)}, a primeira agora e as demais ao encerrar cada mês. A aprovação só vem na inauguração.<br>`}
+            ${w.ind ? `📊 Indicadores: ${Object.entries(w.ind).map(([k, v]) => `${INDICATORS.find(i => i.key === k).icon} ${INDICATORS.find(i => i.key === k).label} +${v}`).join(' · ')}<br>` : ''}
             📈 +${gain}% de aprovação em ${targetReg.name}${repeats ? ` <span class="muted">(já há ${repeats} igual lá: rende menos)</span>` : ''}${w.healthDelta ? `<br>🏥 Ajuda a cumprir o mínimo de saúde (+${w.healthDelta}%)` : ''}${w.eduDelta ? `<br>🎓 Ajuda a cumprir o mínimo de educação (+${w.eduDelta}%)` : ''}<br>
             🔧 Depois de pronta, manutenção de −${fmtM(maint)}/mês<br>
             💰 Caixa após a 1ª parcela: <strong>${fmtM(+(state.cash - installment).toFixed(1))}</strong>${cost > state.cash ? ` <span class="muted">(o total, ${fmtM(cost)}, sai da receita dos próximos meses)</span>` : ''}<br>
@@ -1831,6 +1878,7 @@
     rs.approval = clamp(rs.approval + c.gain, 5, 98);
     rs.leaderLoyalty = clamp(rs.leaderLoyalty + 10, 0, 100);
     state.approval = clamp(state.approval + Math.round(c.gain * 0.35), 5, 98);
+    if (w.ind) Object.entries(w.ind).forEach(([k, v]) => adjustIndicator(k, v));
     if (w.healthDelta) state.healthPct = Math.min(28, +(state.healthPct + w.healthDelta).toFixed(1));
     if (w.eduDelta) state.eduPct = Math.min(34, +(state.eduPct + w.eduDelta).toFixed(1));
     if (rs.promise && rs.promise.workId === w.id) {
@@ -2154,7 +2202,8 @@
         rs.approval = clamp(rs.approval - (d.impact + 2), 5, 98);
         rs.leaderLoyalty = clamp(rs.leaderLoyalty - 12, 0, 100);
         state.approval = clamp(state.approval - 3, 5, 98);
-        const vMsg = vereadorOutcome(d, false);
+        demandIndicator(d, false);
+      const vMsg = vereadorOutcome(d, false);
         headlines.push(`🔥 Protesto em ${d.regName}: "${d.title}" não foi atendido no prazo.${vMsg}`);
       } else {
         keptDemands.push(d);
@@ -2223,6 +2272,29 @@
       headlines.push(`⚠️ Tesouro no vermelho! TCE-PR emite alerta de equilíbrio fiscal.`);
     } else if (state.tceRisk > 15) {
       state.tceRisk = Math.max(10, state.tceRisk - 2);
+    }
+
+    // Indicadores derivam rumo ao equilíbrio dado pelo orçamento e pela estrutura
+    const equilibria = {
+      sau: 40 + state.healthPct * 1.6,
+      edu: 35 + state.eduPct * 1.4,
+      mob: 52 + state.worksBuilt.filter(x => ['inter2', 'ponte', 'rotatoria', 'ciclovia'].includes(x.id)).length * 2,
+      seg: 50 + state.worksBuilt.filter(x => ['led', 'cameras', 'parque'].includes(x.id)).length * 2
+    };
+    INDICATORS.forEach(i => {
+      const cur = state.indicators[i.key];
+      const eq = clamp(equilibria[i.key], 30, 88);
+      if (cur < eq) adjustIndicator(i.key, 1);
+      else if (cur > eq + 4) adjustIndicator(i.key, -1);
+    });
+    const worst = INDICATORS.reduce((a, b) => state.indicators[a.key] <= state.indicators[b.key] ? a : b);
+    const avgInd = INDICATORS.reduce((a, i) => a + state.indicators[i.key], 0) / 4;
+    if (state.indicators[worst.key] < 40) {
+      state.approval = clamp(state.approval - 1, 5, 98);
+      headlines.push(`${worst.icon} ${worst.label} em nível crítico (${state.indicators[worst.key]}): a população cobra investimento na área.`);
+    } else if (avgInd >= 75) {
+      state.approval = clamp(state.approval + 1, 5, 98);
+      headlines.push(`🌟 Serviços da cidade bem avaliados (média ${Math.round(avgInd)}): a gestão colhe reconhecimento.`);
     }
 
     // Spawn new demands
@@ -2791,6 +2863,7 @@
     renderHUD();
     renderAdvisor();
     renderForecast();
+    renderIndicators();
     renderRegionChips();
     renderLegend();
     renderGoalBanner();
