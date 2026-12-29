@@ -863,8 +863,8 @@
 <div class="modal-backdrop" id="interviewModal">
   <div class="modal" style="max-width:540px">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <span class="tag tag-red">● AO VIVO</span>
-      <span class="small muted">Rádio Pinheiro FM · Jornal da Manhã</span>
+      <span class="tag tag-red" id="intTag">● AO VIVO</span>
+      <span class="small muted" id="intOutlet">Rádio Pinheiro FM · Jornal da Manhã</span>
     </div>
     <h2 id="intQuestion" style="font-size:17px">—</h2>
     <p class="tiny muted" id="intContext">—</p>
@@ -1133,6 +1133,12 @@
     st.worksBuilt = st.worksBuilt || [];
     st.passedBills = [...new Set(st.passedBills || [])];
     st.indicators = { sau: 58, edu: 62, mob: 54, seg: 52, ...(st.indicators || {}) };
+    (st.seats || []).forEach((seat, i) => {
+      if (seat.ideology == null) {
+        seat.ideology = seat.bloc === 'Base' ? -(i % 3) : seat.bloc === 'Centrão' ? (i % 2)
+          : seat.bloc === 'Oposição' ? 1 + (i % 2) : (i % 5) - 2;
+      }
+    });
     st.log = st.log || [];
     return st;
   }
@@ -1242,6 +1248,7 @@
           color: b.color,
           support: i < (b.bloc === 'Centrão' ? 5 : b.bloc === 'Independentes' ? 2 : b.bloc === 'Base' ? 14 : 0),
           loyalty: b.bloc === 'Base' ? rand(72, 92) : b.bloc === 'Oposição' ? rand(10, 30) : rand(40, 62),
+          ideology: b.bloc === 'Base' ? rand(-2, 0) : b.bloc === 'Centrão' ? rand(0, 1) : b.bloc === 'Oposição' ? rand(1, 2) : rand(-2, 2),
           favored: false
         });
       }
@@ -1993,7 +2000,7 @@
     $('cmcHemicycle').innerHTML = state.seats.map(s => {
       const col = s.support ? '#10b981' : '#334155';
       const ring = s.bloc === 'Oposição' ? '#ef4444' : s.bloc === 'Centrão' ? '#f59e0b' : s.bloc === 'Independentes' ? '#38bdf8' : '#10b981';
-      return `<span class="seat" title="Vereador #${s.id} (${s.bloc}) — ${s.support ? 'Vota com você' : 'Não alinhado'}" style="background:${col};box-shadow:inset 0 0 0 2px ${ring}"></span>`;
+      return `<span class="seat" title="Vereador #${s.id} (${s.bloc}, ${ideologyLabel(s.ideology)}) — ${s.support ? 'Vota com você' : 'Não alinhado'} · lealdade ${Math.round(s.loyalty)}" style="background:${col};box-shadow:inset 0 0 0 2px ${ring}"></span>`;
     }).join('');
 
     const blocs = ['Base', 'Centrão', 'Independentes', 'Oposição'];
@@ -2332,10 +2339,15 @@
     saveState();
     renderAll();
 
-    // Random live radio interview every ~4 months
-    if (state.month - state.lastInterviewMonth >= 4 && Math.random() > 0.42) {
-      state.lastInterviewMonth = state.month;
-      showInterviewModal();
+    // Imprensa: convite de entrevista longa a cada semestre; nos demais meses,
+    // pergunta de um veículo (nem sempre) ou a edição do jornal.
+    const completedMonths = state.month - 1;
+    if (completedMonths > 0 && completedMonths % 6 === 0 && state.lastSemesterInterview !== completedMonths) {
+      state.lastSemesterInterview = completedMonths;
+      saveState();
+      showSemesterInvite(headlines);
+    } else if (Math.random() < 0.55) {
+      showPressQuestion(headlines);
     } else {
       showPaperModal(headlines);
     }
@@ -2399,54 +2411,206 @@
     $('paperModal').classList.add('open');
   }
 
-  function showInterviewModal() {
-    const ap = getGlobalApproval();
-    const open = state.demands.length;
-    $('intQuestion').textContent = `Prefeito(a), temos ${open} demandas abertas no 156 e sua aprovação está em ${ap}%. A cidade está no rumo certo?`;
-    $('intContext').textContent = `O âncora está checando os dados reais da Prefeitura ao vivo. Caixa: ${fmtM(state.cash)}.`;
-    const opts = [
-      {
-        txt: 'Ser transparente: admitir os desafios e focar em soluções reais.',
-        fn: () => {
-          state.approval = clamp(state.approval + 3, 5, 98);
-          toast('Sinceridade elogiada no ar! +3% aprovação.');
-        }
-      },
-      {
-        txt: 'Maquiar os números: dizer que quase não há fila no 156.',
-        fn: () => {
-          if (open <= 2) {
-            state.approval = clamp(state.approval + 4, 5, 98);
-            toast('Como o 156 está limpo, o discurso colou! +4% aprovação.');
-          } else {
-            state.approval = clamp(state.approval - 6, 5, 98);
-            toast(`Checagem ao vivo desmentiu você (${open} abertas)! -6% aprovação.`, 'err');
-          }
-        }
-      },
-      {
-        txt: 'Prometer obra nova na próxima semana para mudar o assunto.',
-        fn: () => {
-          const r = state.role === 'regional' ? state.playerRegional : pick(REGIONALS_BASE).id;
-          const rs = state.regionals[r];
-          if (!rs.promise) {
-            const w = pick(WORKS_CATALOG);
-            rs.promise = { workId: w.id, name: w.name, due: Math.min(state.maxMonths, state.month + w.months + 2) };
-            toast(`No ar, você prometeu ${w.name} em ${REGIONALS_BASE.find(x=>x.id===r).name}!`, 'warn');
-          } else {
-            state.approval = clamp(state.approval - 2, 5, 98);
-            toast('Ouvinte cobrou promessa anterior no ar (-2%).', 'warn');
-          }
-        }
+  function ideologyLabel(v) {
+    return v <= -2 ? 'esquerda' : v === -1 ? 'centro-esquerda' : v === 0 ? 'centro' : v === 1 ? 'centro-direita' : 'direita';
+  }
+
+  const PRESS_OUTLETS = [
+    'Folha Curitibana', 'Rádio Pinheiro FM · Jornal da Manhã',
+    'TV Capital · Paraná Urgente', 'Portal Curitiba Agora', 'Gazeta do Bairro'
+  ];
+
+  // stance: -1 = mais Estado/social · 0 = pragmático · +1 = liberal/austeridade
+  // pop: efeito imediato na aprovação. Vereadores reagem conforme a ideologia.
+  const PRESS_QUESTIONS = [
+    { topic: 'tarifa', q: s => `A passagem de ônibus pesa no bolso do curitibano. O senhor(a) defende tarifa subsidiada pela Prefeitura ou preço cheio pago pelo usuário?`,
+      opts: [
+        { txt: 'Transporte é direito: defendo subsídio forte e tarifa baixa.', stance: -1, pop: 3 },
+        { txt: 'Equilíbrio: subsídio focalizado em quem mais precisa.', stance: 0, pop: 1 },
+        { txt: 'Quem usa paga: subsídio distorce e pesa no orçamento.', stance: 1, pop: -2 } ] },
+    { topic: 'imposto', q: s => `Com caixa de ${fmtM(s.cash)}, o senhor(a) aumentaria impostos municipais para investir mais na cidade?`,
+      opts: [
+        { txt: 'Sim, quem tem mais deve contribuir mais para a cidade.', stance: -1, pop: -2 },
+        { txt: 'Só corrigir distorções, sem aumento geral.', stance: 0, pop: 1 },
+        { txt: 'Não. Imposto menor atrai empresa e emprego.', stance: 1, pop: 2 } ] },
+    { topic: 'seguranca', q: s => `A segurança está em ${s.indicators.seg}/100. Câmeras e Guarda Municipal resolvem, ou o problema é social?`,
+      opts: [
+        { txt: 'Segurança se faz com escola, esporte e oportunidade.', stance: -1, pop: 1 },
+        { txt: 'Os dois: prevenção social e presença nas ruas.', stance: 0, pop: 2 },
+        { txt: 'Tolerância zero: mais câmera, mais guarda, mais rigor.', stance: 1, pop: 3 } ] },
+    { topic: 'saude', q: s => `A saúde marca ${s.indicators.sau}/100 e há fila nas UBS. Mais Estado na saúde ou parcerias privadas?`,
+      opts: [
+        { txt: 'Saúde pública forte, com concurso e UBS em cada bairro.', stance: -1, pop: 3 },
+        { txt: 'Rede pública com contratos de gestão bem fiscalizados.', stance: 0, pop: 1 },
+        { txt: 'Parceria com a iniciativa privada acelera o atendimento.', stance: 1, pop: -1 } ] },
+    { topic: 'educacao', q: s => `Educação em ${s.indicators.edu}/100. O senhor(a) prioriza escola pública em tempo integral ou vouchers para escolas particulares?`,
+      opts: [
+        { txt: 'Escola pública de qualidade para todos, em tempo integral.', stance: -1, pop: 3 },
+        { txt: 'Fortalecer a rede municipal e medir resultados.', stance: 0, pop: 1 },
+        { txt: 'Dar escolha às famílias, inclusive com voucher.', stance: 1, pop: -1 } ] },
+    { topic: 'obras', q: s => `Há ${s.constructions.length} obra(s) em andamento. A cidade precisa de obra grande ou de zeladoria no bairro?`,
+      opts: [
+        { txt: 'Obra estruturante muda a vida de quem mais precisa.', stance: -1, pop: 1 },
+        { txt: 'As duas coisas, com prioridade para o que está atrasado.', stance: 0, pop: 2 },
+        { txt: 'Menos obra faraônica, mais manutenção e eficiência.', stance: 1, pop: 2 } ] },
+    { topic: 'divida', q: s => `A dívida municipal está em ${fmtM(s.debt)}. Endividar para investir é coragem ou irresponsabilidade?`,
+      opts: [
+        { txt: 'Investir hoje evita custo maior amanhã.', stance: -1, pop: 0 },
+        { txt: 'Só com projeto bom e capacidade de pagamento.', stance: 0, pop: 2 },
+        { txt: 'Prefeitura tem que gastar só o que arrecada.', stance: 1, pop: 2 } ] },
+    { topic: 'tce', q: s => `O TCE-PR acompanha suas contas de perto. Transparência total ou excesso de burocracia travando a gestão?`,
+      opts: [
+        { txt: 'Controle forte protege o dinheiro do povo.', stance: -1, pop: 2 },
+        { txt: 'Transparência sim, com prazos razoáveis para decidir.', stance: 0, pop: 2 },
+        { txt: 'Burocracia demais paralisa quem quer entregar.', stance: 1, pop: 0 } ] },
+    { topic: 'ambiente', q: s => `Curitiba já foi referência ambiental. O senhor(a) restringiria carros no centro em nome do clima?`,
+      opts: [
+        { txt: 'Sim: centro para pessoas, ônibus e bicicleta.', stance: -1, pop: -1 },
+        { txt: 'Incentivos primeiro, restrição só com alternativa pronta.', stance: 0, pop: 2 },
+        { txt: 'Não: liberdade de ir e vir e comércio forte no centro.', stance: 1, pop: 1 } ] },
+    { topic: 'moradia', q: s => `Famílias em ocupação esperam regularização. O senhor(a) titula onde estão ou remove para áreas planejadas?`,
+      opts: [
+        { txt: 'Regularizar onde as famílias já construíram suas vidas.', stance: -1, pop: 2 },
+        { txt: 'Caso a caso, com infraestrutura e segurança jurídica.', stance: 0, pop: 1 },
+        { txt: 'Ordenar a cidade: moradia só em área regular e planejada.', stance: 1, pop: -2 } ] },
+    { topic: 'servidores', q: s => `Servidores cobram reajuste. O senhor(a) concede aumento ou segura a folha para investir?`,
+      opts: [
+        { txt: 'Servidor valorizado entrega serviço melhor.', stance: -1, pop: 1 },
+        { txt: 'Reposição da inflação, dentro do limite da LRF.', stance: 0, pop: 1 },
+        { txt: 'Folha enxuta: mérito e produtividade primeiro.', stance: 1, pop: 0 } ] },
+    { topic: 'transito', q: s => `Mobilidade em ${s.indicators.mob}/100. Mais faixas para carros ou mais espaço para ônibus e bicicletas?`,
+      opts: [
+        { txt: 'Prioridade total ao transporte coletivo e à bicicleta.', stance: -1, pop: 0 },
+        { txt: 'Corredores de ônibus onde há demanda, sem guerra ao carro.', stance: 0, pop: 2 },
+        { txt: 'O carro move a economia: fluidez viária primeiro.', stance: 1, pop: 2 } ] },
+    { topic: 'vereadores', q: s => `Sua base tem ${getBaseVotes()} de 38 votos. Governar com a Câmara é diálogo ou troca de favores?`,
+      opts: [
+        { txt: 'Diálogo com todos, sem abrir mão do programa eleito.', stance: -1, pop: 1 },
+        { txt: 'Articulação legítima: emenda boa para o bairro é democracia.', stance: 0, pop: 0 },
+        { txt: 'Base sólida se faz com responsabilidade fiscal compartilhada.', stance: 1, pop: 0 } ] },
+    { topic: '156', q: s => `São ${s.demands.length} demandas abertas no 156 e aprovação de ${getGlobalApproval()}%. A cidade está no rumo certo?`,
+      opts: [
+        { txt: 'Admitir os desafios e mostrar o plano, sem maquiagem.', stance: 0, pop: 3 },
+        { txt: 'Estamos investindo onde o povo mais precisa.', stance: -1, pop: 1 },
+        { txt: 'Gestão eficiente não se mede por promessa, e sim por entrega.', stance: 1, pop: 1 } ] }
+  ];
+
+  function applyPressAnswer(opt, weight = 1) {
+    state.approval = clamp(state.approval + opt.pop * weight, 5, 98);
+    let gained = 0, lost = 0;
+    state.seats.forEach(seat => {
+      const before = seat.support;
+      if (opt.stance === 0) {
+        seat.loyalty = clamp(seat.loyalty + (seat.ideology === 0 ? 4 : Math.abs(seat.ideology) === 2 ? -2 : 0) * weight, 0, 100);
+      } else if (Math.sign(seat.ideology) === opt.stance) {
+        seat.loyalty = clamp(seat.loyalty + 6 * weight, 0, 100);
+      } else if (seat.ideology !== 0) {
+        seat.loyalty = clamp(seat.loyalty - 6 * weight, 0, 100);
       }
-    ];
-    $('intOptions').innerHTML = opts.map((o, i) => `<button class="opt-card" data-i="${i}">${o.txt}</button>`).join('');
+      if (seat.loyalty >= (seat.bloc === 'Oposição' ? 75 : 65)) seat.support = true;
+      if (seat.loyalty <= (seat.bloc === 'Base' ? 15 : 25)) seat.support = false;
+      if (!before && seat.support) gained++;
+      if (before && !seat.support) lost++;
+    });
+    return { gained, lost };
+  }
+
+  function pressResultText(opt, weight, outlet) {
+    const { gained, lost } = applyPressAnswer(opt, weight);
+    const popTxt = opt.pop === 0 ? 'repercussão neutra na população'
+      : `${opt.pop * weight > 0 ? '+' : ''}${opt.pop * weight}% de aprovação`;
+    const voteTxt = gained || lost
+      ? ` Na Câmara: ${gained ? `+${gained} voto(s)` : ''}${gained && lost ? ', ' : ''}${lost ? `−${lost} voto(s)` : ''} — agora ${getBaseVotes()}/38.`
+      : ` Na Câmara, as lealdades se moveram sem virar voto (${getBaseVotes()}/38).`;
+    return `${outlet}: ${popTxt}.${voteTxt}`;
+  }
+
+  let pressQueue = [];
+  let pressStances = [];
+  let pressWeight = 1;
+  let pressAfter = null;
+
+  function showPressQuestion(headlines, queue = null, weight = 1, after = null) {
+    pressQueue = queue || [pick(PRESS_QUESTIONS)];
+    pressWeight = weight;
+    pressAfter = after;
+    if (!queue) pressStances = [];
+    askNextPress(headlines);
+  }
+
+  function askNextPress(headlines) {
+    const item = pressQueue.shift();
+    const outlet = pick(PRESS_OUTLETS);
+    const total = pressStances.length + pressQueue.length + 1;
+    $('intTag').textContent = pressWeight > 1 ? `🎙️ ENTREVISTA ESPECIAL · ${pressStances.length + 1}/${total}` : '● AO VIVO';
+    $('intOutlet').textContent = outlet;
+    $('intQuestion').textContent = item.q(state);
+    $('intContext').textContent = pressWeight > 1
+      ? 'Entrevista longa de balanço do semestre. Suas respostas repercutem na população e entre os vereadores, conforme o posicionamento de cada um.'
+      : 'Pergunta da imprensa. Sua resposta repercute na população e entre os vereadores, conforme o posicionamento ideológico de cada um.';
+    $('intOptions').innerHTML = item.opts.map((o, i) =>
+      `<button class="opt-card" data-i="${i}">${o.txt}</button>`).join('');
     $('intOptions').querySelectorAll('button').forEach(btn => {
       btn.onclick = () => {
-        opts[Number(btn.dataset.i)].fn();
-        $('interviewModal').classList.remove('open');
+        const opt = item.opts[Number(btn.dataset.i)];
+        pressStances.push(opt.stance);
+        const result = pressResultText(opt, pressWeight, outlet);
+        state.log.unshift(`Imprensa (${item.topic}): "${opt.txt}" → ${result}`);
         playSound('click');
         saveState(); renderAll();
+        if (pressQueue.length) {
+          toast(result);
+          askNextPress(headlines);
+        } else {
+          $('interviewModal').classList.remove('open');
+          let finalMsg = result;
+          if (pressWeight > 1) {
+            const signs = pressStances.filter(x => x !== 0);
+            if (signs.length >= 2 && signs.every(x => x === signs[0])) {
+              state.approval = clamp(state.approval + 3, 5, 98);
+              finalMsg += ' 🎙️ Entrevista elogiada pela coerência: +3% de aprovação.';
+            } else if (signs.includes(-1) && signs.includes(1)) {
+              state.approval = clamp(state.approval - 2, 5, 98);
+              finalMsg += ' 🎙️ Comentaristas apontaram contradições nas respostas: −2% de aprovação.';
+            }
+            saveState(); renderAll();
+          }
+          toast(finalMsg);
+          if (pressAfter) { const cb = pressAfter; pressAfter = null; cb(); }
+          else if (headlines) showPaperModal(headlines);
+        }
+      };
+    });
+    $('interviewModal').classList.add('open');
+  }
+
+  function showSemesterInvite(headlines) {
+    const outlet = pick(PRESS_OUTLETS);
+    $('intTag').textContent = '🎙️ CONVITE';
+    $('intOutlet').textContent = outlet;
+    $('intQuestion').textContent = `Convite para entrevista longa de balanço do semestre (${getDateLabel(state.month).split(' · ')[0]}). Aceita responder a três perguntas, ao vivo?`;
+    $('intContext').textContent = 'Aceitar expõe suas posições: pode render popularidade e votos na Câmara — ou custar os dois, conforme suas respostas e o posicionamento dos vereadores. Recusar também repercute.';
+    $('intOptions').innerHTML = `
+      <button class="opt-card" data-accept="1">🎙️ Aceitar a entrevista</button>
+      <button class="opt-card" data-accept="0">Recusar — agenda cheia, sem entrevista neste semestre</button>`;
+    $('intOptions').querySelectorAll('button').forEach(btn => {
+      btn.onclick = () => {
+        playSound('click');
+        if (btn.dataset.accept === '1') {
+          const shuffled = [...PRESS_QUESTIONS].sort(() => Math.random() - 0.5).slice(0, 3);
+          pressStances = [];
+          showPressQuestion(headlines, shuffled, 2);
+        } else {
+          state.approval = clamp(state.approval - 2, 5, 98);
+          state.seats.forEach(seat => {
+            if (seat.bloc === 'Oposição') seat.loyalty = clamp(seat.loyalty - 4, 0, 100);
+          });
+          state.log.unshift(`Imprensa: recusou a entrevista semestral de ${outlet} (−2% de aprovação).`);
+          $('interviewModal').classList.remove('open');
+          toast(`${outlet} registra a recusa: "prefeito foge das perguntas". −2% de aprovação.`, 'warn');
+          saveState(); renderAll();
+          if (headlines) showPaperModal(headlines);
+        }
       };
     });
     $('interviewModal').classList.add('open');
