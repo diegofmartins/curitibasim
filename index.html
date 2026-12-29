@@ -511,6 +511,7 @@
       <button class="tab active" data-tab="map">🗺️ Mapa</button>
       <button class="tab" data-tab="demands">📢 Central 156 <span class="badge ok" id="tabBadge156">0</span></button>
       <button class="tab" data-tab="works">🏗️ Obras</button>
+      <button class="tab" data-tab="delivered">✅ Obras entregues <span class="badge ok" id="tabBadgeDelivered">0</span></button>
       <button class="tab" data-tab="cmc">🏛️ Câmara (CMC)</button>
       <button class="tab" data-tab="cabinet">👥 Gabinete</button>
       <button class="tab" data-tab="finance">💰 Finanças</button>
@@ -592,6 +593,23 @@
       </div>
       <div class="panel-body">
         <div class="grid-3" id="worksCatalog"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DELIVERED WORKS VIEW -->
+  <section class="view" id="view-delivered">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Obras entregues — como cada uma foi feita</h2>
+          <p class="tiny muted" style="margin:2px 0 0">Execução <strong>direta</strong> sai pelo valor base, sem surpresa. <strong>Delegada</strong> ao secretário de Obras pode sair mais barata ou mais cara conforme a competência dele — a diferença é acertada na inauguração (economia ou aditivo) e há risco de atraso.</p>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="deliveredSummary"></div>
+        <div class="grid-2" id="deliveredList" style="margin-top:12px"></div>
+        <div id="buildingList"></div>
       </div>
     </div>
   </section>
@@ -1541,8 +1559,10 @@
     const capEl = $('worksCapacity');
     if (capEl) capEl.textContent = maxConstructions();
     const frontsFull = state.constructions.length >= maxConstructions();
+    const smopSec = state.cabinet.find(x => x.id === 'smop');
     $('worksCatalog').innerHTML = WORKS_CATALOG.map(w => {
       const cost = workCostNow(w);
+      const [delMin, delMax] = delegateEstimate({ cost }, smopSec);
       const installment = +(cost / w.months).toFixed(1);
       const afford = state.cash >= installment && (w.months === 1 || !frontsFull);
       const repeats = targetRs.works.filter(x => x.id === w.id).length +
@@ -1565,22 +1585,24 @@
               : `⏱️ <strong>Prazo de ${w.months} meses</strong> (inaugura no fim do mês ${state.month + w.months - 1}): ${w.months} parcelas de ${fmtM(installment)}, a primeira agora e as demais ao encerrar cada mês. A aprovação só vem na inauguração.<br>`}
             📈 +${gain}% de aprovação em ${targetReg.name}${repeats ? ` <span class="muted">(já há ${repeats} igual lá: rende menos)</span>` : ''}${w.healthDelta ? `<br>🏥 Ajuda a cumprir o mínimo de saúde (+${w.healthDelta}%)` : ''}${w.eduDelta ? `<br>🎓 Ajuda a cumprir o mínimo de educação (+${w.eduDelta}%)` : ''}<br>
             🔧 Depois de pronta, manutenção de −${fmtM(maint)}/mês<br>
-            💰 Caixa após a 1ª parcela: <strong>${fmtM(+(state.cash - installment).toFixed(1))}</strong>${cost > state.cash ? ` <span class="muted">(o total, ${fmtM(cost)}, sai da receita dos próximos meses)</span>` : ''}
+            💰 Caixa após a 1ª parcela: <strong>${fmtM(+(state.cash - installment).toFixed(1))}</strong>${cost > state.cash ? ` <span class="muted">(o total, ${fmtM(cost)}, sai da receita dos próximos meses)</span>` : ''}<br>
+            👤 <strong>Delegar</strong> a ${smopSec.name} (Obras): valor final estimado entre ${fmtM(delMin)} e ${fmtM(delMax)}${smopSec.revealed >= 1 ? `, eficiência de ${smopSec.efficiency}%` : ' — delegar revela a competência dele'}.
           </div>
           <div class="actions-row">
-            <button class="btn-primary" data-build="${w.id}" ${afford ? '' : 'disabled'}>${w.months > 1 && frontsFull ? `Frentes de obra cheias (${state.constructions.length}/${maxConstructions()})` : state.cash < installment ? 'Caixa insuficiente p/ 1ª parcela' : w.months === 1 ? `Fazer em ${targetReg.name} (${fmtM(cost)})` : `Iniciar obra em ${targetReg.name} (1ª parcela ${fmtM(installment)})`}</button>
+            <button class="btn-primary" data-build="${w.id}" data-mode="direct" ${afford ? '' : 'disabled'}>${w.months > 1 && frontsFull ? `Frentes cheias (${state.constructions.length}/${maxConstructions()})` : state.cash < installment ? 'Sem caixa p/ 1ª parcela' : `Direta em ${targetReg.name} (${fmtM(cost)})`}</button>
+            <button class="btn-sky" data-build="${w.id}" data-mode="delegate" ${afford ? '' : 'disabled'}>Delegar à SMOP (${fmtM(delMin)}–${fmtM(delMax)})</button>
           </div>
         </div>
       `;
     }).join('');
 
     $('worksCatalog').querySelectorAll('button[data-build]').forEach(btn => {
-      btn.onclick = () => buildWork(btn.dataset.build, $('workTargetSelect').value);
+      btn.onclick = () => buildWork(btn.dataset.build, $('workTargetSelect').value, btn.dataset.mode);
     });
     sel.onchange = () => { selectedRegId = sel.value; renderWorks(); renderRegionalDetail(); renderRegionChips(); };
   }
 
-  function buildWork(workId, regId) {
+  function buildWork(workId, regId, mode = 'direct') {
     const w = WORKS_CATALOG.find(x => x.id === workId);
     const reg = REGIONALS_BASE.find(r => r.id === regId);
     const cost = workCostNow(w);
@@ -1599,23 +1621,36 @@
     const repeats = rs.works.filter(x => x.id === w.id).length +
       state.constructions.filter(c => c.regId === regId && c.id === w.id).length;
     const gain = repeats === 0 ? w.approval : Math.max(1, Math.round(w.approval / (repeats + 1)));
+    const smopSec = state.cabinet.find(x => x.id === 'smop');
+    const delegated = mode === 'delegate';
+    const finalCost = delegated
+      ? +(cost * delegateFactor(smopSec) * (0.9 + Math.random() * 0.2)).toFixed(1)
+      : cost;
+    if (delegated) smopSec.revealed = Math.min(3, smopSec.revealed + 1);
     state.cash = +(state.cash - installment).toFixed(1);
 
+    const record = {
+      id: w.id, regId, gain,
+      mode: delegated ? 'delegate' : 'direct',
+      secretary: delegated ? smopSec.name : null,
+      secretaryEfficiency: delegated ? smopSec.efficiency : null,
+      baseCost: cost, finalCost,
+      startedMonth: state.month, delayedMonths: 0
+    };
     if (w.months === 1) {
-      deliverWork({ id: w.id, regId, gain }, w, reg);
+      deliverWork({ ...record, installment, paidInstallments: 1, totalMonths: 1 }, w, reg);
     } else {
       state.constructions.push({
-        id: w.id, regId, gain,
+        ...record,
         totalMonths: w.months,
         paidInstallments: 1,
         installment,
         totalCost: cost,
-        deliverMonth: state.month + w.months - 1,
-        startedMonth: state.month
+        deliverMonth: state.month + w.months - 1
       });
       rs.leaderLoyalty = clamp(rs.leaderLoyalty + 5, 0, 100);
-      toast(`🚧 ${w.name} começou em ${reg.name}: inaugura no fim do mês ${state.month + w.months - 1}, em parcelas de ${fmtM(installment)}.`);
-      state.log.unshift(`Obra iniciada: ${w.name} em ${reg.name} (prazo de ${w.months} meses).`);
+      toast(`🚧 ${w.name} começou em ${reg.name} (${delegated ? 'delegada à SMOP' : 'execução direta'}): inaugura no fim do mês ${state.month + w.months - 1}, em parcelas de ${fmtM(installment)}.`);
+      state.log.unshift(`Obra iniciada: ${w.name} em ${reg.name} (${delegated ? 'delegada a ' + smopSec.name : 'direta'}, base ${fmtM(cost)}, prazo de ${w.months} meses).`);
       playSound('build');
     }
     selectedRegId = regId;
@@ -1624,8 +1659,26 @@
 
   function deliverWork(c, w, reg) {
     const rs = state.regionals[c.regId];
+    const baseCost = c.baseCost ?? c.totalCost ?? w.cost;
+    const finalCost = c.finalCost ?? baseCost;
+    const paidBase = +((c.installment || baseCost) * (c.paidInstallments || 1)).toFixed(1);
+    const settle = +(finalCost - paidBase).toFixed(1);
+    if (settle !== 0) state.cash = +(state.cash - settle).toFixed(1);
+    const promiseKept = !!(rs.promise && rs.promise.workId === w.id);
     rs.works.push({ id: w.id, name: w.name, icon: w.icon, month: state.month });
-    state.worksBuilt.push({ id: w.id, name: w.name, regId: c.regId, month: state.month });
+    state.worksBuilt.push({
+      id: w.id, name: w.name, icon: w.icon, regId: c.regId, regName: reg.name,
+      month: state.month, startedMonth: c.startedMonth ?? state.month,
+      months: c.totalMonths || 1, delayedMonths: c.delayedMonths || 0,
+      mode: c.mode || 'direct', secretary: c.secretary || null,
+      baseCost, finalCost, gain: c.gain, promiseKept,
+      maint: +(baseCost * 0.01).toFixed(1)
+    });
+    if (c.mode === 'delegate' && settle !== 0) {
+      state.log.unshift(settle < 0
+        ? `Economia na obra delegada ${w.name} (${reg.name}): final ${fmtM(finalCost)} vs base ${fmtM(baseCost)} — ${fmtM(-settle)} de volta ao caixa.`
+        : `Aditivo na obra delegada ${w.name} (${reg.name}): final ${fmtM(finalCost)} vs base ${fmtM(baseCost)} — ${fmtM(settle)} a mais.`);
+    }
     rs.approval = clamp(rs.approval + c.gain, 5, 98);
     rs.leaderLoyalty = clamp(rs.leaderLoyalty + 10, 0, 100);
     state.approval = clamp(state.approval + Math.round(c.gain * 0.35), 5, 98);
@@ -1659,6 +1712,69 @@
     toast(`Obra cancelada em ${reg.name}. Os ${fmtM(lost)} já pagos não voltam.`, 'warn');
     playSound('warn');
     saveState(); renderAll();
+  }
+
+  function renderDelivered() {
+    const badge = $('tabBadgeDelivered');
+    if (badge) badge.textContent = state.worksBuilt.length;
+    const list = [...state.worksBuilt].reverse();
+    const withCosts = list.filter(x => x.baseCost != null);
+    const totalBase = withCosts.reduce((a, x) => a + x.baseCost, 0);
+    const totalFinal = withCosts.reduce((a, x) => a + x.finalCost, 0);
+    const delegated = withCosts.filter(x => x.mode === 'delegate');
+    const diff = +(totalFinal - totalBase).toFixed(1);
+    $('deliveredSummary').innerHTML = list.length === 0
+      ? '<p class="small muted" style="margin:0">Nenhuma obra inaugurada ainda. Quando entregar a primeira, ela aparece aqui com valor base, modo de execução e valor final.</p>'
+      : `<div class="chips">
+          <span class="chip">🏗️ ${list.length} obra(s) entregue(s)</span>
+          <span class="chip">Valor base total: ${fmtM(+totalBase.toFixed(1))}</span>
+          <span class="chip">Valor final total: ${fmtM(+totalFinal.toFixed(1))}</span>
+          <span class="chip">${diff < 0 ? `💚 Economia de ${fmtM(-diff)}` : diff > 0 ? `🔴 Sobrepreço de ${fmtM(diff)}` : 'Sem diferença vs. base'}</span>
+          <span class="chip">Delegadas: ${delegated.length}/${withCosts.length}</span>
+        </div>`;
+    $('deliveredList').innerHTML = list.map(x => {
+      const w = WORKS_CATALOG.find(k => k.id === x.id);
+      const regName = x.regName || (REGIONALS_BASE.find(r => r.id === x.regId) || {}).name || x.regId;
+      if (x.baseCost == null) {
+        return `<div class="card built">
+          <div class="card-top"><strong>${x.icon || (w && w.icon) || '🏗️'} ${x.name}</strong><span class="tag tag-green">Inaugurada</span></div>
+          <div class="stat-row"><span>Regional</span><strong>${regName}</strong></div>
+          <div class="stat-row"><span>Inauguração</span><strong>${getDateLabel(x.month)}</strong></div>
+          <p class="tiny muted" style="margin:0">Registro de partida anterior: sem detalhes de execução.</p>
+        </div>`;
+      }
+      const d = +(x.finalCost - x.baseCost).toFixed(1);
+      const pct = Math.round((x.finalCost / x.baseCost - 1) * 100);
+      return `<div class="card built">
+        <div class="card-top">
+          <strong>${x.icon || '🏗️'} ${x.name}</strong>
+          <span class="tag ${x.mode === 'delegate' ? 'tag-sky' : 'tag-violet'}">${x.mode === 'delegate' ? 'Delegada' : 'Direta'}</span>
+        </div>
+        <div class="stat-row"><span>Regional</span><strong>${regName}</strong></div>
+        <div class="stat-row"><span>Início → inauguração</span><strong>${getDateLabel(x.startedMonth)} → ${getDateLabel(x.month)}</strong></div>
+        <div class="stat-row"><span>Prazo</span><strong>${x.months} mês(es)${x.delayedMonths ? ` (+${x.delayedMonths} de atraso)` : ''}</strong></div>
+        ${x.mode === 'delegate' ? `<div class="stat-row"><span>Secretário responsável</span><strong>${x.secretary || 'SMOP'}</strong></div>` : ''}
+        <div class="stat-row"><span>Valor base</span><strong>${fmtM(x.baseCost)}</strong></div>
+        <div class="stat-row"><span>Valor final</span><strong>${fmtM(x.finalCost)} ${d === 0 ? '<span class="muted">(igual à base)</span>' : d < 0 ? `<span style="color:var(--emerald)">(${fmtM(-d)} abaixo, ${pct}%)</span>` : `<span style="color:var(--red)">(${fmtM(d)} acima, +${pct}%)</span>`}</strong></div>
+        <div class="stat-row"><span>Aprovação ganha</span><strong>+${x.gain}%${x.promiseKept ? ' + promessa cumprida 🤝' : ''}</strong></div>
+        <div class="stat-row"><span>Manutenção</span><strong>−${fmtM(x.maint)}/mês</strong></div>
+      </div>`;
+    }).join('');
+    $('buildingList').innerHTML = state.constructions.length === 0 ? '' :
+      `<h3 style="font-size:13px;margin:16px 0 8px">🚧 Em andamento (${state.constructions.length})</h3>
+       <div class="grid-2">${state.constructions.map(c => {
+         const w = WORKS_CATALOG.find(k => k.id === c.id);
+         const reg = REGIONALS_BASE.find(r => r.id === c.regId);
+         return `<div class="card">
+           <div class="card-top"><strong>${w.icon} ${w.name}</strong>
+           <span class="tag ${c.mode === 'delegate' ? 'tag-sky' : 'tag-violet'}">${c.mode === 'delegate' ? 'Delegada' : 'Direta'}</span></div>
+           <div class="stat-row"><span>Regional</span><strong>${reg.name}</strong></div>
+           <div class="stat-row"><span>Valor base</span><strong>${fmtM(c.baseCost ?? c.totalCost)}</strong></div>
+           <div class="stat-row"><span>Parcelas pagas</span><strong>${c.paidInstallments}/${c.totalMonths} de ${fmtM(c.installment)}</strong></div>
+           <div class="stat-row"><span>Inauguração prevista</span><strong>fim do mês ${c.deliverMonth}${c.delayedMonths ? ` (atrasou ${c.delayedMonths})` : ''}</strong></div>
+           ${c.mode === 'delegate' ? '<p class="tiny muted" style="margin:0">Valor final só é fechado na inauguração (economia ou aditivo).</p>' : ''}
+         </div>`;
+       }).join('')}</div>`;
   }
 
   function renderCMC() {
@@ -1882,7 +1998,15 @@
       if (state.cash >= c.installment) {
         state.cash = +(state.cash - c.installment).toFixed(1);
         c.paidInstallments += 1;
-        if (c.paidInstallments >= c.totalMonths) {
+        if (c.paidInstallments >= c.totalMonths && c.mode === 'delegate' && !c.delayChecked &&
+            Math.random() * 100 > (c.secretaryEfficiency ?? 70) + 25) {
+          c.delayChecked = true;
+          c.delayedMonths = (c.delayedMonths || 0) + 1;
+          c.deliverMonth += 1;
+          c.paidInstallments -= 1;
+          headlines.push(`🚧 Atraso na obra delegada em ${reg.name}: ${w.name} precisa de mais um mês. Nova previsão: fim do mês ${c.deliverMonth}.`);
+          stillBuilding.push(c);
+        } else if (c.paidInstallments >= c.totalMonths) {
           headlines.push(`🎉 Inauguração em ${reg.name}: ${w.name} entregue à população!`);
           deliverWork(c, w, reg);
         } else {
@@ -2501,6 +2625,7 @@
     renderRegionalDetail();
     renderDemands();
     renderWorks();
+    renderDelivered();
     renderCMC();
     renderCabinet();
     renderFinance();
