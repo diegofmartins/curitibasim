@@ -1067,6 +1067,7 @@
   }
 
   function saveState() {
+    if (!state || state._preview) return; // prévia da tela inicial nunca grava por cima do save
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (_) {}
   }
 
@@ -1159,7 +1160,7 @@
     return demand;
   }
 
-  function createNewGame({ name, maxMonths, role, regionalId, difficulty }) {
+  function createNewGame({ name, maxMonths, role, regionalId, difficulty }, opts = {}) {
     const isReg = role === 'regional';
     const regionals = {};
     REGIONALS_BASE.forEach(r => {
@@ -1229,6 +1230,7 @@
       lastInterviewMonth: 0
     };
     state.goal = makeGoal(1);
+    if (opts.preview) state._preview = true;
     for (let i = 0; i < (isReg ? 2 : 3); i++) state.demands.push(makeDemand(state));
     selectedRegId = isReg ? regionalId : 'matriz';
     saveState();
@@ -1249,10 +1251,13 @@
     return Math.round(clamp(avg * 0.7 + state.approval * 0.3, 5, 98));
   }
 
+  function savedMaxMonths() {
+    try { const sv = loadSavedState(); return (sv && sv.maxMonths) || 48; } catch (_) { return 48; }
+  }
   function getDateLabel(m) {
     const year = 2027 + Math.floor((m - 1) / 12);
     const mo = (m - 1) % 12;
-    return `${MONTHS_PT[mo]}/${String(year).slice(2)} · ${m}/${state.maxMonths}`;
+    return `${MONTHS_PT[mo]}/${String(year).slice(2)} · ${m}/${(state && state.maxMonths) || savedMaxMonths()}`;
   }
 
   function getTceLabel() {
@@ -2789,6 +2794,7 @@
     const saved = loadSavedState();
     if (saved && !saved.gameOver) {
       $('btnContinueSave').style.display = 'inline-block';
+      $('btnContinueSave').textContent = `Continuar partida salva (${getDateLabel(saved.month)})`;
       $('btnContinueSave').onclick = () => {
         state = saved;
         selectedRegId = state.role === 'regional' ? state.playerRegional : 'matriz';
@@ -2913,7 +2919,15 @@
 
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('load', () => {
-      if (!state) createNewGame({ name: 'Prefeito(a) de Curitiba', maxMonths: 48, role: 'mayor', regionalId: 'matriz', difficulty: 'aprendiz' });
+      if (!state) {
+        const savedBg = loadSavedState();
+        if (savedBg && !savedBg.gameOver) {
+          state = savedBg; // fundo da tela inicial é a própria partida salva, sem gravar nada
+          renderAll();
+        } else {
+          createNewGame({ name: 'Prefeito(a) de Curitiba', maxMonths: 48, role: 'mayor', regionalId: 'matriz', difficulty: 'aprendiz' }, { preview: true });
+        }
+      }
       resizeCanvas();
       startMapLoop();
     });
