@@ -608,7 +608,7 @@
       <div class="panel-head">
         <div>
           <h2 class="panel-title">Seu secretariado</h2>
-          <p class="tiny muted" style="margin:2px 0 0">Delegar um problema do 156 a um secretário libera seu tempo, mas ele pode gastar mais que o previsto. Delegando, você descobre quem é eficiente — e quem sai caro.</p>
+          <p class="tiny muted" style="margin:2px 0 0">Resolver problema pessoalmente é força-tarefa emergencial: garantido, mas 40% mais caro. Delegar pode sair bem mais barato — se o secretário for competente e honesto. Delegando, você descobre quem é quem.</p>
         </div>
       </div>
       <div class="panel-body">
@@ -1383,15 +1383,20 @@
     $('demandsList').innerHTML = sorted.map(d => {
       const sec = state.cabinet.find(c => c.id === d.area);
       const left = d.deadline - d.age;
-      const afford = state.cash >= d.cost;
-      const delegateKnown = sec.revealed >= 3;
-      const delegateCost = +(d.cost * (1 + sec.overprice / 100)).toFixed(1);
-      const delegateTxt = delegateKnown
-        ? `${sec.name.split(' ')[0]} cobra ${fmtM(delegateCost)} e acerta ${sec.efficiency}% das vezes`
-        : `custo final entre ${fmtM(d.cost)} e ${fmtM(+(d.cost * 1.24).toFixed(1))} — depende do secretário`;
-      const recommended = left <= 1 && afford
-        ? '<span class="tag tag-green">★ Recomendado: resolver agora</span>'
-        : (!afford && left <= 1 ? '<span class="tag tag-amber">★ Sem caixa: delegar ou buscar empréstimo</span>' : '');
+      const dc = directCost(d);
+      const afford = state.cash >= dc;
+      const [delMin, delMax] = delegateEstimate(d, sec);
+      const delegateTxt = sec.revealed >= 3
+        ? `${sec.name.split(' ')[0]} deve custar entre ${fmtM(delMin)} e ${fmtM(delMax)} e acerta ${sec.efficiency}% das vezes`
+        : sec.revealed >= 1
+          ? `eficiência de ${sec.efficiency}%: custo estimado entre ${fmtM(delMin)} e ${fmtM(delMax)} (sobrepreço ainda desconhecido)`
+          : `custo entre ${fmtM(delMin)} e ${fmtM(delMax)}, conforme a competência do secretário — delegar revela quem ele é`;
+      const goodSecretary = sec.revealed >= 1 && sec.efficiency >= 68 && (sec.revealed < 3 || sec.overprice <= 10);
+      const recommended = goodSecretary && delMax < dc
+        ? '<span class="tag tag-green">★ Recomendado: delegar (secretário competente sai mais barato)</span>'
+        : left <= 1 && afford
+          ? '<span class="tag tag-green">★ Recomendado: resolver agora (vence neste mês, sem risco)</span>'
+          : (!afford && left <= 1 ? '<span class="tag tag-amber">★ Sem caixa p/ força-tarefa: delegar ou buscar empréstimo</span>' : '');
       return `
         <div class="card ${left <= 1 ? 'urgent' : ''}">
           <div class="card-top">
@@ -1404,13 +1409,13 @@
           <p class="small muted" style="margin:0">${d.desc}</p>
           ${recommended}
           <div class="consequence">
-            ✅ <strong>Resolver:</strong> −${fmtM(d.cost)} do caixa, +${d.impact}% de aprovação em ${d.regName}.<br>
-            👤 <strong>Delegar</strong> a ${sec.name}: ${delegateTxt}. Se falhar, −3% lá e desgaste com o TCE.<br>
+            🚨 <strong>Resolver agora</strong> (força-tarefa emergencial): −${fmtM(dc)} do caixa, garantido, +${d.impact}% de aprovação em ${d.regName}. Caro porque pula o trâmite normal.<br>
+            👤 <strong>Delegar</strong> a ${sec.name}: ${delegateTxt}. Competente executa abaixo do custo base de ${fmtM(d.cost)}; se falhar, −3% lá e desgaste com o TCE.<br>
             ⏳ <strong>Esperar:</strong> ${left <= 1 ? `vence ao encerrar o mês → protesto, −${d.impact + 2}% em ${d.regName}` : `dá para esperar até o mês ${state.month + left - 1} sem punição`}.
           </div>
           <div class="actions-row">
-            <button class="btn-primary" data-action="solve" data-id="${d.id}" ${afford ? '' : 'disabled'}>${afford ? `Resolver (${fmtM(d.cost)})` : `Sem caixa (${fmtM(d.cost)})`}</button>
-            <button class="btn-sky" data-action="delegate" data-id="${d.id}">Delegar ao secretário</button>
+            <button class="btn-primary" data-action="solve" data-id="${d.id}" ${afford ? '' : 'disabled'}>${afford ? `Resolver agora (${fmtM(dc)})` : `Sem caixa (${fmtM(dc)})`}</button>
+            <button class="btn-sky" data-action="delegate" data-id="${d.id}">Delegar (${fmtM(delMin)}–${fmtM(delMax)})</button>
             <button class="btn-danger" data-action="ignore" data-id="${d.id}">Engavetar (−${d.impact}%)</button>
           </div>
         </div>
@@ -1422,6 +1427,26 @@
     });
   }
 
+  // Resolver pessoalmente: força-tarefa emergencial, imediata e garantida, mas cara.
+  const directCost = d => +(d.cost * 1.4).toFixed(1);
+  // Delegar: secretário competente executa abaixo do custo base; incompetente e/ou
+  // com sobrepreço pode custar quase o preço emergencial — e ainda falhar.
+  function delegateFactor(sec) {
+    return (1.30 - sec.efficiency * 0.006) * (1 + sec.overprice / 100);
+  }
+  function delegateEstimate(d, sec) {
+    // Faixa estimada conforme o que já se sabe do secretário
+    if (sec.revealed >= 3) {
+      const mid = d.cost * delegateFactor(sec);
+      return [+(mid * 0.9).toFixed(1), +(mid * 1.1).toFixed(1)];
+    }
+    if (sec.revealed >= 1) {
+      const base = d.cost * (1.30 - sec.efficiency * 0.006);
+      return [+(base * 1.02 * 0.9).toFixed(1), +(base * 1.24 * 1.1).toFixed(1)];
+    }
+    return [+(d.cost * 0.68).toFixed(1), +(d.cost * 1.43).toFixed(1)];
+  }
+
   function handleDemand(id, action) {
     const idx = state.demands.findIndex(d => d.id === id);
     if (idx === -1) return;
@@ -1430,20 +1455,22 @@
     const sec = state.cabinet.find(c => c.id === d.area);
 
     if (action === 'solve') {
-      if (state.cash < d.cost) {
-        toast(`Caixa insuficiente! Precisa de ${fmtM(d.cost)}.`, 'err');
+      const dc = directCost(d);
+      if (state.cash < dc) {
+        toast(`Caixa insuficiente para a força-tarefa! Precisa de ${fmtM(dc)}. Delegar pode sair mais barato.`, 'err');
         playSound('warn');
         return;
       }
-      state.cash -= d.cost;
+      state.cash = +(state.cash - dc).toFixed(1);
       rs.approval = clamp(rs.approval + d.impact, 5, 98);
       state.approval = clamp(state.approval + Math.round(d.impact * 0.4), 5, 98);
       state.demands.splice(idx, 1);
-      state.log.unshift(`Central 156: "${d.title}" resolvido em ${d.regName}.`);
+      state.log.unshift(`Central 156: "${d.title}" resolvido em ${d.regName} (força-tarefa, ${fmtM(dc)}).`);
       playSound('build');
-      toast(`Resolvido em ${d.regName}: +${d.impact}% aprovação local!`);
+      toast(`Resolvido em ${d.regName} por ${fmtM(dc)}: +${d.impact}% aprovação local!`);
     } else if (action === 'delegate') {
-      const actualCost = +(d.cost * (1 + sec.overprice / 100)).toFixed(1);
+      const actualCost = +(d.cost * delegateFactor(sec) * (0.9 + Math.random() * 0.2)).toFixed(1);
+      const vsBase = Math.round((actualCost / d.cost - 1) * 100);
       if (state.cash < actualCost) {
         toast(`O secretário orçou ${fmtM(actualCost)} e o caixa não cobre.`, 'err');
         playSound('warn');
@@ -1455,8 +1482,8 @@
       const success = Math.random() * 100 < sec.efficiency;
       if (success) {
         rs.approval = clamp(rs.approval + Math.max(2, d.impact - 1), 5, 98);
-        state.log.unshift(`${sec.name} resolveu "${d.title}" (${fmtM(actualCost)}).`);
-        toast(`${sec.dept} resolveu bem! Custo: ${fmtM(actualCost)}.`);
+        state.log.unshift(`${sec.name} resolveu "${d.title}" por ${fmtM(actualCost)} (${vsBase <= 0 ? Math.abs(vsBase) + '% abaixo' : vsBase + '% acima'} do custo base).`);
+        toast(`${sec.dept} resolveu bem por ${fmtM(actualCost)} (${vsBase <= 0 ? Math.abs(vsBase) + '% abaixo' : vsBase + '% acima'} do custo base; força-tarefa custaria ${fmtM(directCost(d))}).`);
         playSound('build');
       } else {
         rs.approval = clamp(rs.approval - 3, 5, 98);
@@ -1721,7 +1748,7 @@
             <div style="font-weight:700;font-size:14px">${sec.name}</div>
             <div class="tiny muted">${sec.dept}</div>
           </div>
-          <div class="stat-row"><span>Eficiência <span class="tiny muted">(chance de resolver bem)</span></span><strong>${eff}</strong></div>
+          <div class="stat-row"><span>Eficiência <span class="tiny muted">(acerta mais e executa mais barato)</span></span><strong>${eff}</strong></div>
           <div class="stat-row"><span>Lealdade <span class="tiny muted">(defende você na crise)</span></span><strong>${loy}</strong></div>
           <div class="stat-row"><span>Gasta a mais <span class="tiny muted">(sobre o orçamento)</span></span><strong style="color:${ovpColor}">${ovp}</strong></div>
           ${sec.revealed < 3 ? `<p class="tiny muted" style="margin:0">Delegue problemas do 156 a ${sec.name.split(' ')[0]} para revelar os atributos (${sec.revealed}/3 revelados).</p>` : ''}
@@ -2345,11 +2372,11 @@
   function advisorAdvice() {
     const urgent = state.demands.filter(d => d.deadline - d.age <= 1)
       .sort((a, b) => b.impact - a.impact)[0];
-    if (urgent && state.cash >= urgent.cost) {
-      return { text: `⚠️ <strong>Urgente:</strong> “${urgent.title}” em <strong>${urgent.regName}</strong> vence neste mês. Resolver custa ${fmtM(urgent.cost)}; ignorar vira protesto e derruba a aprovação lá.`, btn: 'Resolver na Central 156', tab: 'demands' };
+    if (urgent && state.cash >= directCost(urgent)) {
+      return { text: `⚠️ <strong>Urgente:</strong> “${urgent.title}” em <strong>${urgent.regName}</strong> vence neste mês. Resolver na força-tarefa custa ${fmtM(directCost(urgent))} sem risco; delegar pode sair mais barato, conforme o secretário. Ignorar vira protesto.`, btn: 'Resolver na Central 156', tab: 'demands' };
     }
     if (urgent) {
-      return { text: `⚠️ <strong>Urgente e sem caixa:</strong> “${urgent.title}” (${urgent.regName}) vence neste mês e custa ${fmtM(urgent.cost)}, mas seu caixa é ${fmtM(state.cash)}. Considere delegar, ou aprovar um empréstimo na Câmara.`, btn: 'Ver opções', tab: 'demands' };
+      return { text: `⚠️ <strong>Urgente e sem caixa p/ força-tarefa:</strong> “${urgent.title}” (${urgent.regName}) vence neste mês e resolver custaria ${fmtM(directCost(urgent))}, mas seu caixa é ${fmtM(state.cash)}. Delegue ao secretário — pode custar bem menos — ou aprove um empréstimo na Câmara.`, btn: 'Ver opções', tab: 'demands' };
     }
     const promiseSoon = REGIONALS_BASE
       .map(r => ({ r, pr: state.regionals[r.id].promise }))
