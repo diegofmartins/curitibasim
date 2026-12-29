@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CuritibaSim — Governe a Capital Ecológica</title>
+<script data-theme-init>try{if(localStorage.getItem('curitibasim_theme')==='light')document.documentElement.dataset.theme='light';}catch(e){}</script>
 <style>
   :root {
     --bg: #0b1117;
@@ -464,6 +465,50 @@
     max-width: 1320px; margin: 18px auto 26px; padding: 0 14px;
     font-size: 11px; color: var(--muted); text-align: center;
   }
+
+  /* Tema claro */
+  html[data-theme="light"] {
+    --bg: #edf1f4;
+    --bg-elev: #ffffff;
+    --bg-card: #f6f9fb;
+    --bg-hover: #e3ebf1;
+    --border: #c3d0dc;
+    --text: #17242f;
+    --muted: #55687a;
+    --emerald: #059669;
+    --emerald-dim: rgba(5, 150, 105, 0.13);
+    --amber: #d97706;
+    --amber-dim: rgba(217, 119, 6, 0.14);
+    --red: #dc2626;
+    --red-dim: rgba(220, 38, 38, 0.11);
+    --sky: #0284c7;
+    --sky-dim: rgba(2, 132, 199, 0.12);
+    --violet: #7c3aed;
+    --shadow: 0 12px 32px rgba(30, 50, 70, 0.18);
+  }
+  html[data-theme="light"] .hud { background: rgba(255,255,255,0.94); }
+  html[data-theme="light"] .tabs-wrap { background: rgba(255,255,255,0.96); border-top-color: rgba(100,116,139,0.35); }
+  html[data-theme="light"] .btn-amber { color: #92400e; }
+  html[data-theme="light"] .btn-danger { color: #b91c1c; }
+  html[data-theme="light"] .btn-sky { color: #0369a1; }
+  html[data-theme="light"] .btn-secondary:hover:not(:disabled) { border-color: #93a9bc; }
+  html[data-theme="light"] .tag-red { color: #b91c1c; }
+  html[data-theme="light"] .tag-amber { color: #92400e; }
+  html[data-theme="light"] .tag-green { color: #047857; }
+  html[data-theme="light"] .tag-sky { color: #0369a1; }
+  html[data-theme="light"] .tag-violet { color: #6d28d9; background: rgba(124,58,237,0.12); }
+  html[data-theme="light"] .meter { background: #dde6ee; border-color: rgba(100,116,139,0.35); }
+  html[data-theme="light"] .stat-row, html[data-theme="light"] .howto-step { border-bottom-color: rgba(100,116,139,0.35); }
+  html[data-theme="light"] .toast { background: #ffffff; }
+  html[data-theme="light"] .advisor-card .adv-kicker { color: #0369a1; }
+  html[data-theme="light"] .howto-num { color: #047857; }
+  html[data-theme="light"] .map-box { background: radial-gradient(circle at 48% 45%, #dbe7ef 0%, #c3d4e0 75%); }
+  html[data-theme="light"] #curitibaMap { filter: brightness(1.45) saturate(1.15); }
+  html[data-theme="light"] .map-legend, html[data-theme="light"] .map-tooltip {
+    background: rgba(255,255,255,0.92); color: var(--text);
+  }
+  html[data-theme="light"] .map-zoom button { background: rgba(255,255,255,0.92); }
+  html[data-theme="light"] .modal-backdrop { background: rgba(40, 60, 80, 0.45); }
 </style>
 </head>
 <body>
@@ -501,6 +546,7 @@
     </div>
     <div class="hud-actions">
       <button class="btn-icon" id="btnHelp" title="Como jogar / o que significam os números">?</button>
+      <button class="btn-icon" id="btnTheme" title="Alternar tema claro/escuro">☀️</button>
       <button class="btn-icon" id="btnAudio" title="Ativar/desativar som">🔊</button>
       <button class="btn-icon" id="btnNewGame" title="Nova partida">↺</button>
       <button class="btn-primary" id="btnEndMonth" title="Antes de virar o mês, você vê uma prévia do que vai acontecer">Encerrar mês →</button>
@@ -2825,6 +2871,20 @@
     $('btnHelp').onclick = () => $('helpModal').classList.add('open');
     $('btnCloseHelp').onclick = () => $('helpModal').classList.remove('open');
     $('btnClosePaper').onclick = () => $('paperModal').classList.remove('open');
+    const applyTheme = t => {
+      if (document.documentElement) document.documentElement.dataset.theme = t;
+      $('btnTheme').textContent = t === 'light' ? '🌙' : '☀️';
+      try { localStorage.setItem('curitibasim_theme', t); } catch (_) {}
+    };
+    let currentTheme = 'dark';
+    try { currentTheme = localStorage.getItem('curitibasim_theme') === 'light' ? 'light' : 'dark'; } catch (_) {}
+    applyTheme(currentTheme);
+    $('btnTheme').onclick = () => {
+      currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+      applyTheme(currentTheme);
+      playSound('click');
+    };
+
     $('btnAudio').onclick = () => {
       audioEnabled = !audioEnabled;
       $('btnAudio').textContent = audioEnabled ? '🔊' : '🔇';
