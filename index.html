@@ -607,6 +607,10 @@
         </div>
       </div>
       <div class="panel-body">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+          <label for="deliveredFilter" class="tiny muted">Regional:</label>
+          <select id="deliveredFilter" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:12.5px"></select>
+        </div>
         <div id="deliveredSummary"></div>
         <div class="grid-2" id="deliveredList" style="margin-top:12px"></div>
         <div id="buildingList"></div>
@@ -1548,8 +1552,55 @@
     const allowed = state.role === 'regional'
       ? REGIONALS_BASE.filter(r => r.id === state.playerRegional)
       : REGIONALS_BASE;
-    sel.innerHTML = allowed.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
-    sel.value = allowed.some(r => r.id === prev) ? prev : allowed[0].id;
+    sel.innerHTML = (state.role === 'regional' ? '' : '<option value="all">🌆 Todas as regionais</option>') +
+      allowed.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+    sel.value = (prev === 'all' && state.role !== 'regional') || allowed.some(r => r.id === prev) ? prev : allowed[0].id;
+    sel.onchange = () => {
+      if (sel.value !== 'all') { selectedRegId = sel.value; renderRegionalDetail(); renderRegionChips(); }
+      renderWorks();
+    };
+
+    const capEl0 = $('worksCapacity');
+    if (capEl0) capEl0.textContent = maxConstructions();
+    if (sel.value === 'all') {
+      const building = state.constructions;
+      $('worksCatalog').innerHTML = `
+        <div class="card" style="grid-column:1/-1">
+          <strong>🌆 Visão geral da cidade</strong>
+          <div class="chips">
+            <span class="chip">🚧 ${building.length} obra(s) em andamento</span>
+            <span class="chip">✅ ${state.worksBuilt.length} entregue(s)</span>
+            <span class="chip">Parcelas do mês: ${fmtM(+building.reduce((a, c) => a + c.installment, 0).toFixed(1))}</span>
+          </div>
+          <p class="tiny muted" style="margin:0">Para iniciar uma obra nova, escolha uma regional específica no seletor acima.</p>
+        </div>` +
+        (building.length === 0
+          ? '<div class="card" style="grid-column:1/-1"><p class="small muted" style="margin:0">Nenhuma obra em andamento no momento.</p></div>'
+          : building.map(c => {
+              const w = WORKS_CATALOG.find(k => k.id === c.id);
+              const reg = REGIONALS_BASE.find(r => r.id === c.regId);
+              const pct = Math.round(c.paidInstallments / c.totalMonths * 100);
+              return `<div class="card">
+                <div class="card-top"><strong>${w.icon} ${w.name}</strong>
+                <span class="tag ${c.mode === 'delegate' ? 'tag-sky' : 'tag-violet'}">${c.mode === 'delegate' ? 'Delegada' : 'Direta'}</span></div>
+                <div class="stat-row"><span>Regional</span><strong>${reg.name}</strong></div>
+                <div class="stat-row"><span>Valor base</span><strong>${fmtM(c.baseCost ?? c.totalCost)}</strong></div>
+                <div class="stat-row"><span>Progresso</span><strong>${c.paidInstallments}/${c.totalMonths} parcelas (${pct}%)</strong></div>
+                <div class="meter"><span style="width:${pct}%;background:var(--sky)"></span></div>
+                <div class="stat-row"><span>Inauguração prevista</span><strong>fim do mês ${c.deliverMonth}${c.delayedMonths ? ` (atrasou ${c.delayedMonths})` : ''}</strong></div>
+              </div>`;
+            }).join('')) +
+        REGIONALS_BASE.map(r => {
+          const done = state.worksBuilt.filter(x => x.regId === r.id).length;
+          const going = building.filter(c => c.regId === r.id).length;
+          return `<div class="card">
+            <div class="card-top"><strong>${r.name}</strong><span class="tag ${going ? 'tag-amber' : 'tag-sky'}">${going} em andamento</span></div>
+            <div class="stat-row"><span>Obras entregues</span><strong>${done}</strong></div>
+            <div class="stat-row"><span>Aprovação local</span><strong>${Math.round(state.regionals[r.id].approval)}%</strong></div>
+          </div>`;
+        }).join('');
+      return;
+    }
 
     const mult = 1;
     const inflMult = Math.pow(1 + state.inflation / 100, state.month - 1);
@@ -1599,7 +1650,7 @@
     $('worksCatalog').querySelectorAll('button[data-build]').forEach(btn => {
       btn.onclick = () => buildWork(btn.dataset.build, $('workTargetSelect').value, btn.dataset.mode);
     });
-    sel.onchange = () => { selectedRegId = sel.value; renderWorks(); renderRegionalDetail(); renderRegionChips(); };
+    // onchange definido no início do renderWorks (trata também a opção Todas)
   }
 
   function buildWork(workId, regId, mode = 'direct') {
@@ -1714,10 +1765,19 @@
     saveState(); renderAll();
   }
 
+  let deliveredFilter = 'all';
   function renderDelivered() {
     const badge = $('tabBadgeDelivered');
     if (badge) badge.textContent = state.worksBuilt.length;
-    const list = [...state.worksBuilt].reverse();
+    const fsel = $('deliveredFilter');
+    if (fsel) {
+      fsel.innerHTML = '<option value="all">🌆 Todas as regionais</option>' +
+        REGIONALS_BASE.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+      fsel.value = deliveredFilter;
+      fsel.onchange = () => { deliveredFilter = fsel.value; renderDelivered(); };
+    }
+    const list = [...state.worksBuilt].reverse()
+      .filter(x => deliveredFilter === 'all' || x.regId === deliveredFilter);
     const withCosts = list.filter(x => x.baseCost != null);
     const totalBase = withCosts.reduce((a, x) => a + x.baseCost, 0);
     const totalFinal = withCosts.reduce((a, x) => a + x.finalCost, 0);
@@ -1760,9 +1820,11 @@
         <div class="stat-row"><span>Manutenção</span><strong>−${fmtM(x.maint)}/mês</strong></div>
       </div>`;
     }).join('');
-    $('buildingList').innerHTML = state.constructions.length === 0 ? '' :
-      `<h3 style="font-size:13px;margin:16px 0 8px">🚧 Em andamento (${state.constructions.length})</h3>
-       <div class="grid-2">${state.constructions.map(c => {
+    const buildingFiltered = state.constructions
+      .filter(c => deliveredFilter === 'all' || c.regId === deliveredFilter);
+    $('buildingList').innerHTML = buildingFiltered.length === 0 ? '' :
+      `<h3 style="font-size:13px;margin:16px 0 8px">🚧 Em andamento (${buildingFiltered.length})</h3>
+       <div class="grid-2">${buildingFiltered.map(c => {
          const w = WORKS_CATALOG.find(k => k.id === c.id);
          const reg = REGIONALS_BASE.find(r => r.id === c.regId);
          return `<div class="card">
